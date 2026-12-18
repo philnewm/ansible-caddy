@@ -7,13 +7,19 @@ RequiresMountsFor=/run/user/{{ caddy_uid }}/containers
 [Container]
 ContainerName={{ caddy_container_name }}
 Image={{ caddy_image }}
+User={{ caddy_user_id_map.caddy.uid ~ ":" ~ caddy_user_id_map.caddy.gid }}
+{% if caddy_host_loopback_enabled | bool %}
+Network=pasta:--map-host-loopback,{{ caddy_host_loopback_ip }}
+AddHost={{ caddy_host_loopback_hostname }}:{{ caddy_host_loopback_ip }}
+{% else %}
 Network=pasta
+{% endif %}
+
 AddDevice=/dev/fuse
 LogDriver=journald
 
 # Pull behavior
-Pull=newer
-AutoUpdate=registry
+Pull=missing
 
 # Ports
 {% for port in caddy_container_ports %}
@@ -22,8 +28,8 @@ PublishPort={{ port }}
 
 # Volumes
 {% for volume_name, volume in caddy_volumes.items() %}
-{% set options = volume.options | default([]) + (['Z'] if ansible_facts.selinux.status | default('disabled') == 'enabled' else []) +%}
-Volume={{ volume.host_path }}:{{ volume.container_path }}{% if options %}:{{ options | join(',') }}{% endif %}
+{% set options = volume.options | default([]) + (['Z'] if ansible_facts.selinux.status | default('disabled') == 'enabled' else []) %}
+Volume={{ volume.host_path }}:{{ volume.container_path }}{% if options %}:{{ options | join(',') }}{% endif +%}
 {% endfor %}
 
 [Service]

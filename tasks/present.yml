@@ -9,7 +9,11 @@
     podman_rootless_user_home: "/var/lib/{{ caddy_user }}"
     system_user: true
 
-- name: Include pulp setup
+- name: Include volumes
+  ansible.builtin.include_tasks:
+    file: volumes.yml
+
+- name: Include caddy service
   ansible.builtin.include_tasks:
     file: service_setup.yml
 

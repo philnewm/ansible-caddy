@@ -1,0 +1,106 @@
+---
+
+- name: Read rootless uid mapping
+  become: true
+  become_user: "{{ caddy_user }}"
+  vars:
+    ansible_become_user: "{{ caddy_user }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - unshare
+      - cat
+      - /proc/self/uid_map
+  register: caddy_uid_map
+  changed_when: false
+
+- name: Read rootless gid mapping
+  become: true
+  become_user: "{{ caddy_user }}"
+  vars:
+    ansible_become_user: "{{ caddy_user }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - unshare
+      - cat
+      - /proc/self/gid_map
+  register: caddy_gid_map
+  changed_when: false
+
+- name: Validate rootless ID mapping
+  ansible.builtin.assert:
+    that:
+      - caddy_uid_map.stdout_lines | length == 2
+      - caddy_gid_map.stdout_lines | length == 2
+      - caddy_uid_map.stdout_lines[0].split()[0] == '0'
+      - caddy_gid_map.stdout_lines[0].split()[0] == '0'
+      - caddy_uid_map.stdout_lines[0].split()[2] == '1'
+      - caddy_gid_map.stdout_lines[0].split()[2] == '1'
+      - caddy_uid_map.stdout_lines[1].split()[0] == '1'
+      - caddy_gid_map.stdout_lines[1].split()[0] == '1'
+    fail_msg: Unexpected rootless Podman user namespace mapping.
+    quiet: true
+
+- name: Set rootless ID offsets
+  ansible.builtin.set_fact:
+    caddy_uid: "{{ caddy_uid_map.stdout_lines[0].split()[1] | int }}"
+    caddy_gid: "{{ caddy_gid_map.stdout_lines[0].split()[1] | int }}"
+    caddy_subuid: "{{ caddy_uid_map.stdout_lines[1].split()[1] | int }}"
+    caddy_subgid: "{{ caddy_gid_map.stdout_lines[1].split()[1] | int }}"
+    caddy_host_id_map: {}
+
+- name: Validate configured container IDs
+  loop: "{{ caddy_user_id_map | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  ansible.builtin.assert:
+    that:
+      - item.value.uid | int(-1) >= 0
+      - item.value.gid | int(-1) >= 0
+      - item.value.uid | int <= caddy_uid_map.stdout_lines[1].split()[2] | int
+      - item.value.gid | int <= caddy_gid_map.stdout_lines[1].split()[2] | int
+    fail_msg: "Container UID or GID for {{ item.key }} is outside the rootless mapping."
+    quiet: true
+
+- name: Set owner and group
+  vars:
+    uid: "{{ caddy_uid | int if item.value.uid | int == 0 else (caddy_subuid | int) + (item.value.uid | int) - 1 }}"
+    gid: "{{ caddy_gid | int if item.value.gid | int == 0 else (caddy_subgid | int) + (item.value.gid | int) - 1 }}"
+  loop: "{{ caddy_user_id_map | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  ansible.builtin.set_fact:
+    caddy_host_id_map: >-
+      {{
+        caddy_host_id_map | combine({
+          item.key: {
+            'uid': uid | int,
+            'gid': gid | int
+          }
+        })
+      }}
+
+- name: Ensure service directory permissions
+  become: true
+  ansible.builtin.file:
+    path: "{{ caddy_service_dir }}"
+    state: directory
+    owner: "{{ caddy_uid }}"
+    group: "{{ caddy_gid }}"
+    mode: "{{ caddy_volume_parent_dir_perm }}"
+
+- name: Ensure volume directories exist
+  become: true
+  loop: "{{ caddy_volumes | dict2items }}"
+  loop_control:
+    loop_var: volume
+    label: "{{ volume.key }}"
+  ansible.builtin.file:
+    path: "{{ volume.value.host_path }}"
+    state: directory
+    owner: "{{ caddy_host_id_map[volume.value.owner].uid }}"
+    group: "{{ caddy_host_id_map[volume.value.group].gid }}"
+    mode: "{{ volume.value.permissions }}"
+
+...
