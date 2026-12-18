@@ -7,7 +7,9 @@ RequiresMountsFor=/run/user/{{ caddy_uid }}/containers
 [Container]
 ContainerName={{ caddy_container_name }}
 Image={{ caddy_image }}
-Network=pasta
+Network=pasta:--map-host-loopback,{{ caddy_host_loopback_ip }}
+AddHost={{ caddy_host_loopback_hostname }}:{{ caddy_host_loopback_ip }}
+
 AddDevice=/dev/fuse
 LogDriver=journald
 
