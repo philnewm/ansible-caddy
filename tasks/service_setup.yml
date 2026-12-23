@@ -1,56 +1,5 @@
 ---
 
-- name: "Look up entry in passwd for user {{ caddy_user }}"
-  become: true
-  ansible.builtin.getent:
-    database: passwd
-    key: "{{ caddy_user }}"
-
-- name: Set caddy user uid
-  ansible.builtin.set_fact:
-    caddy_uid: "{{ ansible_facts.getent_passwd[caddy_user][1] }}"
-    caddy_gid: "{{ ansible_facts.getent_passwd[caddy_user][2] }}"
-
-- name: Read /etc/subuid
-  ansible.builtin.shell:
-    cmd: |
-      set -o pipefail
-      cat /etc/subuid | grep {{ caddy_user }}
-    executable: /bin/bash
-  register: subuids
-  changed_when: false
-
-- name: Read /etc/subgid
-  ansible.builtin.shell:
-    cmd: |
-      set -o pipefail
-      cat /etc/subgid | grep {{ caddy_user }}
-    executable: /bin/bash
-  register: subgids
-  changed_when: false
-
-- name: Set owner and group
-  ansible.builtin.set_fact:
-    caddy_config_owner: >-
-      {{ caddy_uid | int if caddy_user_uid_map.caddy.uid | int == 0
-        else (subuids.stdout.split(':')[1] | int) + (caddy_user_uid_map.caddy.uid | int) - 1 }}
-    caddy_config_group: >-
-      {{ caddy_gid | int if caddy_user_uid_map.caddy.gid | int == 0
-        else (subgids.stdout.split(':')[1] | int) + (caddy_user_uid_map.caddy.gid | int) - 1 }}
-
-- name: Ensure directories for volumes exist
-  become: true
-  loop: "{{ caddy_volumes | dict2items }}"
-  loop_control:
-    loop_var: volume
-    label: "{{ volume.key }}"
-  ansible.builtin.file:
-    path: "{{ volume.value.host_path }}"
-    state: directory
-    owner: "{{ volume.value.owner }}"
-    group: "{{ volume.value.group }}"
-    mode: "{{ volume.value.permissions }}"
-
 - name: Ensure .config/systemd/user directory exists
   become: true
   ansible.builtin.file:
@@ -112,6 +61,11 @@
     XDG_RUNTIME_DIR: "/run/user/{{ caddy_uid }}"
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ caddy_uid }}/bus"
   block:
+    - name: Pull caddy container image
+      containers.podman.podman_image:
+        name: "{{ caddy_image }}"
+        state: present
+
     # creates /var/run/user/<uid>/systemd/generator/caddy.service
     - name: Start or restart Caddy
       become: true

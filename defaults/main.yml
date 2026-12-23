@@ -4,46 +4,49 @@ state: present
 caddy_user: "srv_caddy"
 caddy_user_home: "/var/lib/{{ caddy_user }}"
 caddy_service_dir: "{{ caddy_user_home }}/caddy_service"
-caddy_image: "docker.io/library/caddy:latest"
+caddy_image: "docker.io/library/caddy:2.11.9"
 caddy_container_name: "caddy"
 caddy_file_src: Caddyfile
 caddy_certificate: ""
 caddy_configure_firewalld: true
-# TODO check if obsolete
-caddy_user_uid_map:
-  caddy:
-    uid: 0
-    gid: 0
+caddy_host_loopback_enabled: false
+caddy_host_loopback_ip: "169.254.1.3"
+caddy_host_loopback_hostname: "host.loopback.internal"
 caddy_container_ports:
   - "8080:80"
   - "8443:443"
-# TODO check if `caddy_user_uid_map` is relevant
+# source: podman run --rm --entrypoint id "docker.io/library/caddy:latest" root
+caddy_user_id_map:
+  caddy:
+    uid: 0
+    gid: 0
+caddy_volume_parent_dir_perm: "0750"
 caddy_volumes:
   config:
     host_path: "{{ caddy_service_dir }}/caddy_config"
     container_path: "/config"
-    owner: "{{ caddy_config_owner }}"
-    group: "{{ caddy_config_group }}"
+    owner: "caddy"
+    group: "caddy"
     permissions: "0755"
   data:
     host_path: "{{ caddy_service_dir }}/caddy_data"
     container_path: "/data"
-    owner: "{{ caddy_config_owner }}"
-    group: "{{ caddy_config_group }}"
+    owner: "caddy"
+    group: "caddy"
     permissions: "0755"
     options: [rw]
   conf:
     host_path: "{{ caddy_service_dir }}/conf"
     container_path: "/etc/caddy"
-    owner: "{{ caddy_config_owner }}"
-    group: "{{ caddy_config_group }}"
+    owner: "caddy"
+    group: "caddy"
     permissions: "0755"
     options: [ro]
   serve:
     host_path: "{{ caddy_service_dir }}/site"
     container_path: "/srv/caddy"
-    owner: "{{ caddy_config_owner }}"
-    group: "{{ caddy_config_group }}"
+    owner: "caddy"
+    group: "caddy"
     permissions: "0755"
     options: [rw]
 

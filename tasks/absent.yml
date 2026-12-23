@@ -10,7 +10,7 @@
   ansible.builtin.set_fact:
     caddy_uid: "{{ ansible_facts.getent_passwd[caddy_user][1] }}"
 
-- name: List user services
+- name: List user services  # noqa: command-instead-of-module
   become: true
   become_user: "{{ caddy_user }}"
   environment:
